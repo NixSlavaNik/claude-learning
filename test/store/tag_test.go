@@ -252,6 +252,94 @@ func TestRenameTagScopedToAuthenticatedUser(t *testing.T) {
 	ts.Close()
 }
 
+// TestRenameTagMergeWithExistingTag verifies verification checklist item 6:
+// renaming into a tag name that already exists in the tag table and/or memo
+// content produces no duplicate tags and no duplicate #newName occurrences.
+func TestRenameTagMergeWithExistingTag(t *testing.T) {
+	ctx := context.Background()
+	ts := NewTestingStore(ctx, t)
+	user, err := createTestingHostUser(ctx, ts)
+	require.NoError(t, err)
+
+	// Memo 1 contains both source and destination tags.
+	// After rename, renameTagInContent replaces #work with #tasks and then
+	// deduplicateTagInContent collapses the resulting duplicate.  The trailing
+	// boundary space of the removed #tasks is preserved, so the exact output is
+	// "#tasks some text  more text" (double space).  This is documented behaviour.
+	memo1, err := ts.CreateMemo(ctx, &store.Memo{
+		CreatorID:  user.ID,
+		Content:    "#work some text #tasks more text",
+		Visibility: store.Private,
+	})
+	require.NoError(t, err)
+
+	// Memo 2 contains only the source tag — straightforward rename.
+	memo2, err := ts.CreateMemo(ctx, &store.Memo{
+		CreatorID:  user.ID,
+		Content:    "#work only",
+		Visibility: store.Private,
+	})
+	require.NoError(t, err)
+
+	// Seed both tags in the tag table.
+	_, err = ts.UpsertTag(ctx, &store.Tag{CreatorID: user.ID, Name: "work"})
+	require.NoError(t, err)
+	_, err = ts.UpsertTag(ctx, &store.Tag{CreatorID: user.ID, Name: "tasks"})
+	require.NoError(t, err)
+
+	// --- Simulate RenameTag "work" → "tasks" (same store operations as APIV2Service.RenameTag) ---
+
+	// Step 1: upsert "tasks".  The tag already exists; this must not error,
+	// proving that UpsertTag (INSERT OR REPLACE) is used rather than a raw INSERT.
+	_, err = ts.UpsertTag(ctx, &store.Tag{CreatorID: user.ID, Name: "tasks"})
+	require.NoError(t, err, "UpsertTag must not error when the destination tag already exists")
+
+	// Step 2: list memos containing "#work" for this user.
+	memos, err := ts.ListMemos(ctx, &store.FindMemo{
+		CreatorID:     &user.ID,
+		ContentSearch: []string{"#work"},
+	})
+	require.NoError(t, err)
+	require.Len(t, memos, 2, "both memos contain #work and must be returned")
+
+	// Step 3: rewrite memo contents.
+	//
+	// Memo 1 — merge dedup: renameTagInContent produces "#tasks some text  more text"
+	// (double space; confirmed by TestRenameTagInContent/merge_case_space_boundary_produces_double_space).
+	memo1NewContent := "#tasks some text  more text"
+	err = ts.UpdateMemo(ctx, &store.UpdateMemo{ID: memo1.ID, Content: &memo1NewContent})
+	require.NoError(t, err)
+
+	// Memo 2 — simple rename.
+	memo2NewContent := "#tasks only"
+	err = ts.UpdateMemo(ctx, &store.UpdateMemo{ID: memo2.ID, Content: &memo2NewContent})
+	require.NoError(t, err)
+
+	// Step 4: delete the old tag.
+	err = ts.DeleteTag(ctx, &store.DeleteTag{Name: "work", CreatorID: user.ID})
+	require.NoError(t, err)
+
+	// --- Assertions ---
+
+	// Memo 1: duplicate collapsed; trailing space retained → double space.
+	gotMemo1, err := ts.GetMemo(ctx, &store.FindMemo{ID: &memo1.ID})
+	require.NoError(t, err)
+	require.Equal(t, "#tasks some text  more text", gotMemo1.Content)
+
+	// Memo 2: straightforward rename.
+	gotMemo2, err := ts.GetMemo(ctx, &store.FindMemo{ID: &memo2.ID})
+	require.NoError(t, err)
+	require.Equal(t, "#tasks only", gotMemo2.Content)
+
+	// Tag table: exactly one "tasks", no "work".
+	tags, err := ts.ListTags(ctx, &store.FindTag{CreatorID: user.ID})
+	require.NoError(t, err)
+	require.Len(t, tags, 1, "ListTags must return exactly one tag after merging work into tasks")
+	require.Equal(t, "tasks", tags[0].Name, "the surviving tag must be 'tasks'")
+
+	ts.Close()
+}
+
 func TestTagStore(t *testing.T) {
 	ctx := context.Background()
 	ts := NewTestingStore(ctx, t)

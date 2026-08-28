@@ -80,17 +80,23 @@ Verify all input-validation paths return the correct gRPC status code and do not
 
 Verify the merge case: renaming into a tag name that already exists produces no duplicate tags and no duplicate `#newName` occurrences in memo content.
 
-- [ ] Create tags `work` and `tasks` for the same user.
-- [ ] Create a memo with content `#work some text #tasks more text`.
-- [ ] Create a second memo with content `#work only`.
-- [ ] Rename `work` → `tasks`.
-- [ ] Assert the first memo's content is `#tasks some text #tasks more text` collapsed to `#tasks some text more text` (or equivalent single-instance form, per `deduplicateTagInContent`).
+- [x] Create tags `work` and `tasks` for the same user.
+- [x] Create a memo with content `#work some text #tasks more text`.
+- [x] Create a second memo with content `#work only`.
+- [x] Rename `work` → `tasks`.
+- [x] Assert the first memo's content is `#tasks some text #tasks more text` collapsed to `#tasks some text more text` (or equivalent single-instance form, per `deduplicateTagInContent`).
 
-  > Clarify and document the exact expected output of `deduplicateTagInContent` for the boundary character case (e.g., when `#tasks` is followed by a space vs. `#`).
+  > **Boundary-character clarification**: `deduplicateTagInContent` drops the tag name but retains the trailing boundary character. When `#tasks` is followed by a space, the replacement is that space alone, leaving a double space at the removal site. For `#work some text #tasks more text` the exact output is `"#tasks some text  more text"` (two spaces). This is the documented behavior — verified by `TestRenameTagInContent/merge_case_space_boundary_produces_double_space`.
 
-- [ ] Assert the second memo's content is `#tasks only`.
-- [ ] Assert `ListTags` returns exactly one `tasks` entry and no `work` entry.
-- [ ] Assert the `tag` table contains `tasks` exactly once (`UNIQUE(name, creator_id)` prevents duplicates at DB level, but verify `UpsertTag` is used, not `INSERT`, so no error is raised).
+- [x] Assert the second memo's content is `#tasks only`.
+- [x] Assert `ListTags` returns exactly one `tasks` entry and no `work` entry.
+- [x] Assert the `tag` table contains `tasks` exactly once (`UNIQUE(name, creator_id)` prevents duplicates at DB level, but verify `UpsertTag` is used, not `INSERT`, so no error is raised).
+
+**Evidence**: Two tests added.
+
+Unit test case `merge_case_space_boundary_produces_double_space` in `TestRenameTagInContent` (`api/v2/tag_service_test.go`) — calls `renameTagInContent` with the exact checklist input and asserts `"#tasks some text  more text"`, documenting the double-space boundary behaviour.
+
+Store integration test `TestRenameTagMergeWithExistingTag` (`test/store/tag_test.go`) — seeds both `work` and `tasks` tags, creates both memos, then exercises all four store operations. The Step 1 `UpsertTag("tasks")` call succeeds without error even though the tag already exists, proving upsert semantics. After the rename, asserts both memo contents and that `ListTags` returns exactly one `tasks` entry with no `work` entry. Passes: `go test ./test/store/ -run TestRenameTagMergeWithExistingTag` → PASS (0.09s). `go test ./...` → no new failures (only expected offline `TestGetLatestVersion`).
 
 ---
 

@@ -80,6 +80,18 @@ func TestRenameTagInContent(t *testing.T) {
 			expected: "#workshop #work/project",
 		},
 		{
+			// Checklist item 6: merge case — destination tag already exists in prose.
+			// After rename, #work → #tasks; deduplicateTagInContent then fires because
+			// #tasks was present before the rename.  The second #tasks is dropped but
+			// its trailing boundary space is retained, producing a double space.
+			// This is the documented exact output for this boundary-character case.
+			name:     "merge case space boundary produces double space",
+			content:  "#work some text #tasks more text",
+			oldName:  "work",
+			newName:  "tasks",
+			expected: "#tasks some text  more text",
+		},
+		{
 			// Checklist item 3: non-tag markdown elements must survive a rename.
 			// Markdown link: URL contains "work" but no # prefix — unaffected.
 			// Inline code span: `#work` is protected by backticks — unaffected.
