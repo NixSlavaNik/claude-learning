@@ -1,0 +1,106 @@
+# Tag Renaming — Verification Checklist
+
+Each task below is an independent verification scenario. Do not mark any task complete until the described check has been executed and its expected outcome confirmed.
+
+---
+
+## 1. Preserving unrelated tags
+
+Verify that tags unrelated to the rename are untouched in both the database and memo content after a rename.
+
+- [x] Create two tags `#alpha` and `#beta` for the same user, each appearing in separate memos.
+- [x] Rename `alpha` → `gamma`.
+- [x] Assert `beta` still exists in `ListTags` output and its memo content is unchanged.
+- [x] Assert the `tag` table contains `gamma` and `beta`, and does not contain `alpha`.
+
+**Evidence**: `TestRenameTagPreservesUnrelatedTags` added to `test/store/tag_test.go`. Test exercises the exact store operations that `APIV2Service.RenameTag` uses (UpsertTag → ListMemos with ContentSearch filter → UpdateMemo → DeleteTag) and asserts all four checklist items. Passes: `go test ./test/store/ -run TestRenameTagPreservesUnrelatedTags` → PASS (0.09s). `go test ./...` shows no new failures (only the expected offline `TestGetLatestVersion`).
+
+---
+
+## 2. Avoiding partial matches
+
+Verify that a rename of a short tag name does not corrupt tags that contain the source name as a prefix, suffix, or substring.
+
+- [ ] Create a memo with content: `#work #workshop #work/project #rework`.
+- [ ] Rename `work` → `tasks`.
+- [ ] Assert the rewritten memo content is: `#tasks #workshop #work/project #rework` (only the standalone `#work` is replaced).
+- [ ] Confirm this test exercises `renameTagInContent` directly (unit test) and also exercises the full `RenameTag` RPC path (integration test).
+- [ ] Verify the regex used is `#work([\s#,]|$)` (or equivalent via `regexp.QuoteMeta`) and not a naive `strings.Replace`.
+
+---
+
+## 3. Preserving non-tag markdown
+
+Verify that the content rewrite does not damage non-tag markdown elements adjacent to or containing the old tag name.
+
+- [ ] Create a memo with content containing: a Markdown link `[work](https://example.com/work)`, an inline code span `` `#work` ``, a fenced code block with `#work` inside, and a plain `#work` tag.
+- [ ] Rename `work` → `tasks`.
+- [ ] Assert only the plain `#work` tag is replaced; the link URL, inline code, and fenced block are unchanged.
+
+  > Note: the current regex-based rewrite has no Markdown-aware context. Document whether incomplete protection here is a known limitation or a bug requiring a fix before the task can be marked complete.
+
+---
+
+## 4. Protecting other users' memos
+
+Verify that the rename operation is strictly scoped to the authenticated user's memos and tags.
+
+- [ ] Create user A and user B, each with a memo containing `#work`.
+- [ ] Authenticate as user A and call `RenameTag { old_name: "work", new_name: "tasks" }`.
+- [ ] Assert user A's memo now contains `#tasks` and user A's tag table has `tasks`, not `work`.
+- [ ] Assert user B's memo still contains `#work` and user B's tag table still has `work`.
+- [ ] Confirm the `ListMemos` call inside `RenameTag` is filtered by `CreatorID: &user.ID` (the authenticated user), not by an unconstrained query.
+
+---
+
+## 5. Validating names
+
+Verify all input-validation paths return the correct gRPC status code and do not modify any data.
+
+- [ ] Call `RenameTag { old_name: "", new_name: "tasks" }` → expect `codes.InvalidArgument`, no data change.
+- [ ] Call `RenameTag { old_name: "work", new_name: "" }` → expect `codes.InvalidArgument`, no data change.
+- [ ] Call `RenameTag { old_name: "work", new_name: "work" }` (identical names) → expect `codes.InvalidArgument`, no data change.
+- [ ] Verify that no `UpsertTag`, `UpdateMemo`, or `DeleteTag` store calls are made for any of the above inputs (stub or spy the store in unit tests).
+
+---
+
+## 6. Merging with an existing tag
+
+Verify the merge case: renaming into a tag name that already exists produces no duplicate tags and no duplicate `#newName` occurrences in memo content.
+
+- [ ] Create tags `work` and `tasks` for the same user.
+- [ ] Create a memo with content `#work some text #tasks more text`.
+- [ ] Create a second memo with content `#work only`.
+- [ ] Rename `work` → `tasks`.
+- [ ] Assert the first memo's content is `#tasks some text #tasks more text` collapsed to `#tasks some text more text` (or equivalent single-instance form, per `deduplicateTagInContent`).
+
+  > Clarify and document the exact expected output of `deduplicateTagInContent` for the boundary character case (e.g., when `#tasks` is followed by a space vs. `#`).
+
+- [ ] Assert the second memo's content is `#tasks only`.
+- [ ] Assert `ListTags` returns exactly one `tasks` entry and no `work` entry.
+- [ ] Assert the `tag` table contains `tasks` exactly once (`UNIQUE(name, creator_id)` prevents duplicates at DB level, but verify `UpsertTag` is used, not `INSERT`, so no error is raised).
+
+---
+
+## 7. Frontend error handling
+
+Verify that the UI surfaces API errors to the user without crashing.
+
+- [ ] Simulate a server-side failure for `renameTag` (e.g., mock `tagServiceClient.renameTag` to reject with an error object carrying a `message` field).
+- [ ] Confirm `toast.error` is called with the error's message (see `TagList.tsx:137`).
+- [ ] Simulate a server-side failure where the rejected error has no `message` field → confirm fallback text `"Failed to rename tag"` is shown.
+- [ ] After a failed rename, assert `isRenaming` is set back to `false` so the inline input is dismissed and the tag list returns to its normal state.
+- [ ] Confirm `tagStore.renameTag` does not dispatch `renameTagAction` or call `fetchTags` when the API call throws (verify the `await tagServiceClient.renameTag(...)` throw propagates before those lines in `tag.ts:39-41`).
+
+---
+
+## 8. Final full verification
+
+Run the complete CI baseline to confirm no regression across the entire codebase.
+
+- [ ] `go test ./...` passes with no failures (offline-expected failure for `TestGetLatestVersion` is acceptable per AGENTS.md §5).
+- [ ] `golangci-lint run` reports no errors (pay special attention to: `fmt.Errorf` forbidden — use `github.com/pkg/errors`; import grouping order).
+- [ ] `cd web && pnpm lint` passes.
+- [ ] `cd web && pnpm build` produces no type errors or build failures.
+- [ ] `cd proto && buf lint` passes.
+- [ ] `go mod tidy -go=1.21` leaves no diff in `go.mod` / `go.sum`.
