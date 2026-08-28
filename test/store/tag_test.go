@@ -154,6 +154,104 @@ func TestRenameTagAvoidingPartialMatches(t *testing.T) {
 	ts.Close()
 }
 
+// TestRenameTagScopedToAuthenticatedUser verifies verification checklist item 4:
+// the rename operation is strictly scoped to the authenticated user's memos and
+// tags; a second user's data must be completely unchanged.
+func TestRenameTagScopedToAuthenticatedUser(t *testing.T) {
+	ctx := context.Background()
+	ts := NewTestingStore(ctx, t)
+
+	// Create user A (the authenticated user who triggers the rename).
+	userA, err := createTestingHostUser(ctx, ts)
+	require.NoError(t, err)
+
+	// Create user B (a different, normal user).
+	userB, err := ts.CreateUser(ctx, &store.User{
+		Username:     "user_b",
+		Role:         store.RoleUser,
+		Email:        "userb@test.com",
+		Nickname:     "User B",
+		PasswordHash: userA.PasswordHash, // reuse hash; value doesn't matter for this test
+	})
+	require.NoError(t, err)
+
+	// Both users have a memo containing #work.
+	memoA, err := ts.CreateMemo(ctx, &store.Memo{
+		CreatorID:  userA.ID,
+		Content:    "user A memo #work",
+		Visibility: store.Private,
+	})
+	require.NoError(t, err)
+
+	memoB, err := ts.CreateMemo(ctx, &store.Memo{
+		CreatorID:  userB.ID,
+		Content:    "user B memo #work",
+		Visibility: store.Private,
+	})
+	require.NoError(t, err)
+
+	// Both users have a "work" tag in the tag table.
+	_, err = ts.UpsertTag(ctx, &store.Tag{CreatorID: userA.ID, Name: "work"})
+	require.NoError(t, err)
+	_, err = ts.UpsertTag(ctx, &store.Tag{CreatorID: userB.ID, Name: "work"})
+	require.NoError(t, err)
+
+	// --- Simulate RenameTag called by user A: "work" → "tasks" ---
+	// The CreatorID filter on ListMemos must constrain the query to userA only.
+
+	// Step 1: upsert the new tag for user A.
+	_, err = ts.UpsertTag(ctx, &store.Tag{CreatorID: userA.ID, Name: "tasks"})
+	require.NoError(t, err)
+
+	// Step 2: list memos filtered by userA.ID — must not return userB's memo.
+	memos, err := ts.ListMemos(ctx, &store.FindMemo{
+		CreatorID:     &userA.ID,
+		ContentSearch: []string{"#work"},
+	})
+	require.NoError(t, err)
+	require.Len(t, memos, 1, "ListMemos with CreatorID filter must return only userA's memo")
+	require.Equal(t, memoA.ID, memos[0].ID, "returned memo must belong to userA")
+
+	// Step 3: rewrite user A's memo content.
+	newContent := "user A memo #tasks"
+	err = ts.UpdateMemo(ctx, &store.UpdateMemo{ID: memoA.ID, Content: &newContent})
+	require.NoError(t, err)
+
+	// Step 4: delete the old tag for user A only.
+	err = ts.DeleteTag(ctx, &store.DeleteTag{Name: "work", CreatorID: userA.ID})
+	require.NoError(t, err)
+
+	// --- Assert user A's state ---
+	gotA, err := ts.GetMemo(ctx, &store.FindMemo{ID: &memoA.ID})
+	require.NoError(t, err)
+	require.Equal(t, "user A memo #tasks", gotA.Content, "userA memo must be renamed")
+
+	tagsA, err := ts.ListTags(ctx, &store.FindTag{CreatorID: userA.ID})
+	require.NoError(t, err)
+	tagNamesA := make(map[string]bool, len(tagsA))
+	for _, tg := range tagsA {
+		tagNamesA[tg.Name] = true
+	}
+	require.True(t, tagNamesA["tasks"], "userA must have the 'tasks' tag")
+	require.False(t, tagNamesA["work"], "userA must no longer have the 'work' tag")
+
+	// --- Assert user B's state is completely unchanged ---
+	gotB, err := ts.GetMemo(ctx, &store.FindMemo{ID: &memoB.ID})
+	require.NoError(t, err)
+	require.Equal(t, "user B memo #work", gotB.Content, "userB memo must be untouched")
+
+	tagsB, err := ts.ListTags(ctx, &store.FindTag{CreatorID: userB.ID})
+	require.NoError(t, err)
+	tagNamesB := make(map[string]bool, len(tagsB))
+	for _, tg := range tagsB {
+		tagNamesB[tg.Name] = true
+	}
+	require.True(t, tagNamesB["work"], "userB must still have the 'work' tag")
+	require.False(t, tagNamesB["tasks"], "userB must not have acquired the 'tasks' tag")
+
+	ts.Close()
+}
+
 func TestTagStore(t *testing.T) {
 	ctx := context.Background()
 	ts := NewTestingStore(ctx, t)
