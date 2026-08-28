@@ -72,20 +72,20 @@ The Redux slice and tag-store hook expose `renameTag`. The existing UI still wor
 
 The rename affordance is visible and functional. Feature is complete.
 
-- [ ] **Add hover pencil icon to `TagItemContainer` in `web/src/components/TagList.tsx`**
+- [x] **Add hover pencil icon to `TagItemContainer` in `web/src/components/TagList.tsx`**
   Wrap the tag label in a flex row. Show a pencil/edit icon only on hover (`group-hover:` Tailwind classes). Add `isRenaming` and `renameValue` local state.
   *Done when:* Hovering a tag in the list reveals the icon; no visual regression on non-hovered tags.
 
-- [ ] **Add inline rename input to `TagItemContainer`**
+- [x] **Add inline rename input to `TagItemContainer`**
   When the pencil is clicked, render a text `<input>` pre-filled with the current tag name plus confirm (`✓`) and cancel (`✗`) buttons (modeled after `CreateTagDialog.tsx`). Pressing Escape cancels.
   *Done when:* Input appears on click, is pre-filled, and cancel/Escape restores the original label.
 
-- [ ] **Wire confirm action with success/error feedback**
+- [x] **Wire confirm action with success/error feedback**
   On confirm, call `tagStore.renameTag(currentName, renameValue.trim())`. On success, the tag list updates without a page reload. On error, display a toast notification using the existing feedback pattern in the codebase.
   Empty or unchanged input is rejected client-side (no API call made).
   *Done when:* Renaming `work` → `tasks` updates the sidebar tag list and all memo cards; renaming to an existing tag merges without duplicating.
 
-- [ ] **Final CI baseline**
+- [x] **Final CI baseline**
   *Done when:* `pnpm lint && pnpm build` pass, `go test ./...` and `golangci-lint run` still pass.
 
 ---
