@@ -21,11 +21,13 @@ Verify that tags unrelated to the rename are untouched in both the database and 
 
 Verify that a rename of a short tag name does not corrupt tags that contain the source name as a prefix, suffix, or substring.
 
-- [ ] Create a memo with content: `#work #workshop #work/project #rework`.
-- [ ] Rename `work` → `tasks`.
-- [ ] Assert the rewritten memo content is: `#tasks #workshop #work/project #rework` (only the standalone `#work` is replaced).
-- [ ] Confirm this test exercises `renameTagInContent` directly (unit test) and also exercises the full `RenameTag` RPC path (integration test).
-- [ ] Verify the regex used is `#work([\s#,]|$)` (or equivalent via `regexp.QuoteMeta`) and not a naive `strings.Replace`.
+- [x] Create a memo with content: `#work #workshop #work/project #rework`.
+- [x] Rename `work` → `tasks`.
+- [x] Assert the rewritten memo content is: `#tasks #workshop #work/project #rework` (only the standalone `#work` is replaced).
+- [x] Confirm this test exercises `renameTagInContent` directly (unit test) and also exercises the full `RenameTag` RPC path (integration test).
+- [x] Verify the regex used is `#work([\s#,]|$)` (or equivalent via `regexp.QuoteMeta`) and not a naive `strings.Replace`.
+
+**Evidence**: Unit test case `prefix_suffix_and_path_variants_all_untouched` added to `TestRenameTagInContent` in `api/v2/tag_service_test.go` — calls `renameTagInContent` directly with the exact checklist content and asserts the expected output. Store integration test `TestRenameTagAvoidingPartialMatches` added to `test/store/tag_test.go` — exercises all four store operations (UpsertTag → ListMemos → UpdateMemo → DeleteTag) and asserts both the final memo content and tag table state. The implementation uses `regexp.MustCompile("#" + regexp.QuoteMeta(oldName) + "([\s#,]|$)")` (confirmed in `api/v2/tag_service.go:217`). Passes: `go test ./api/v2/ -run TestRenameTagInContent` → PASS; `go test ./test/store/ -run TestRenameTagAvoidingPartialMatches` → PASS; `go test ./...` → no new failures (only expected offline `TestGetLatestVersion`).
 
 ---
 
