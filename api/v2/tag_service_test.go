@@ -52,6 +52,15 @@ func TestRenameTagInContent(t *testing.T) {
 			expected: "#tasks #workshop #work/project",
 		},
 		{
+			// Checklist item 2: prefix (#workshop), path (#work/project), and suffix
+			// (#rework) must all survive a rename of the standalone #work token.
+			name:     "prefix suffix and path variants all untouched",
+			content:  "#work #workshop #work/project #rework",
+			oldName:  "work",
+			newName:  "tasks",
+			expected: "#tasks #workshop #work/project #rework",
+		},
+		{
 			name:     "multiple exact occurrences all renamed",
 			content:  "#work one #work two",
 			oldName:  "work",
