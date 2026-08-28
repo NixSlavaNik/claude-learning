@@ -6,7 +6,8 @@
     "lint": "eslint --ext .js,.ts,.tsx, src",
     "lint-fix": "eslint --ext .js,.ts,.tsx, src --fix",
     "type-gen": "cd ../proto && buf generate",
-    "type-check": "tsc"
+    "type-check": "tsc",
+    "test": "vitest run"
   },
   "packageManager": "pnpm@8.7.0",
   "dependencies": {
@@ -42,6 +43,9 @@
   },
   "devDependencies": {
     "@bufbuild/buf": "^1.28.1",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.6",
     "@trivago/prettier-plugin-sort-imports": "^3.4.0",
     "@types/katex": "^0.16.7",
     "@types/lodash-es": "^4.17.12",
@@ -59,11 +63,13 @@
     "eslint-config-prettier": "^8.10.0",
     "eslint-plugin-prettier": "^4.2.1",
     "eslint-plugin-react": "^7.33.2",
+    "jsdom": "^30.0.1",
     "less": "^4.2.0",
     "postcss": "^8.4.33",
     "prettier": "2.6.2",
     "typescript": "^5.3.3",
-    "vite": "^5.0.11"
+    "vite": "^5.0.11",
+    "vitest": "^2.1.9"
   },
   "resolutions": {
     "csstype": "3.1.2"

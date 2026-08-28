@@ -104,11 +104,27 @@ Store integration test `TestRenameTagMergeWithExistingTag` (`test/store/tag_test
 
 Verify that the UI surfaces API errors to the user without crashing.
 
-- [ ] Simulate a server-side failure for `renameTag` (e.g., mock `tagServiceClient.renameTag` to reject with an error object carrying a `message` field).
-- [ ] Confirm `toast.error` is called with the error's message (see `TagList.tsx:137`).
-- [ ] Simulate a server-side failure where the rejected error has no `message` field → confirm fallback text `"Failed to rename tag"` is shown.
-- [ ] After a failed rename, assert `isRenaming` is set back to `false` so the inline input is dismissed and the tag list returns to its normal state.
-- [ ] Confirm `tagStore.renameTag` does not dispatch `renameTagAction` or call `fetchTags` when the API call throws (verify the `await tagServiceClient.renameTag(...)` throw propagates before those lines in `tag.ts:39-41`).
+- [x] Simulate a server-side failure for `renameTag` (e.g., mock `tagServiceClient.renameTag` to reject with an error object carrying a `message` field).
+- [x] Confirm `toast.error` is called with the error's message (see `TagList.tsx:137`).
+- [x] Simulate a server-side failure where the rejected error has no `message` field → confirm fallback text `"Failed to rename tag"` is shown.
+- [x] After a failed rename, assert `isRenaming` is set back to `false` so the inline input is dismissed and the tag list returns to its normal state.
+- [x] Confirm `tagStore.renameTag` does not dispatch `renameTagAction` or call `fetchTags` when the API call throws (verify the `await tagServiceClient.renameTag(...)` throw propagates before those lines in `tag.ts:39-41`).
+
+**Evidence**: Two test files added. No implementation changes were needed — the existing error handling was already correct.
+
+*Component tests* (`web/src/components/TagList.test.tsx`, 3 tests) — `TagItemContainer` rendered directly (exported for testing). Store hooks and `react-hot-toast` are mocked via `vi.mock`. Each test clicks the pencil button to enter rename mode, types a new name, then clicks confirm while `renameTag` is configured to reject:
+- `calls toast.error with the server error message` — rejects with `{ message: "server unavailable" }`, asserts `toast.error("server unavailable")`.
+- `calls toast.error with fallback text when … no message field` — rejects with `{}`, asserts `toast.error("Failed to rename tag")`.
+- `resets isRenaming to false after an error` — after rejection the `<input>` is gone from the DOM and the pencil button is visible again.
+
+*Store unit tests* (`web/src/store/module/tag.test.ts`, 3 tests) — `tagServiceClient` and the Redux store are mocked via `vi.mock` / `vi.hoisted`. `renderHook` is used to call `useTagStore().renameTag("work", "tasks")` with the API configured to reject. Asserts:
+- The rejection propagates to the caller.
+- `store.dispatch` (mocked) is never called.
+- `tagServiceClient.listTags` (i.e., `fetchTags`) is never called.
+
+Infrastructure added: `vitest@2`, `@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`, `jsdom`; `web/vitest.config.ts`; `web/src/test/setup.ts`; `"test": "vitest run"` script in `web/package.json`.
+
+Passes: `pnpm test` → 6 tests, 2 files, all PASS. `pnpm lint` → no errors.
 
 ---
 

@@ -90,12 +90,12 @@ const TagList = () => {
   );
 };
 
-interface TagItemContainerProps {
+export interface TagItemContainerProps {
   tag: Tag;
   tagQuery?: string;
 }
 
-const TagItemContainer: React.FC<TagItemContainerProps> = (props: TagItemContainerProps) => {
+export const TagItemContainer: React.FC<TagItemContainerProps> = (props: TagItemContainerProps) => {
   const filterStore = useFilterStore();
   const tagStore = useTagStore();
   const { tag, tagQuery } = props;
