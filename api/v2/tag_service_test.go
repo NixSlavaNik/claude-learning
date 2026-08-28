@@ -74,6 +74,26 @@ func TestRenameTagInContent(t *testing.T) {
 			newName:  "tasks",
 			expected: "#workshop #work/project",
 		},
+		{
+			// Checklist item 3: non-tag markdown elements must survive a rename.
+			// Markdown link: URL contains "work" but no # prefix — unaffected.
+			// Inline code span: `#work` is protected by backticks — unaffected.
+			// Fenced code block: #work inside ``` … ``` is protected — unaffected.
+			// Only the standalone bare #work tag in prose is renamed.
+			name:     "non-tag markdown elements preserved",
+			content:  "#work [work](https://example.com/work) `#work`\n```\n#work\n```",
+			oldName:  "work",
+			newName:  "tasks",
+			expected: "#tasks [work](https://example.com/work) `#work`\n```\n#work\n```",
+		},
+		{
+			// Fenced code block using tilde fences must also be protected.
+			name:     "tilde fenced code block preserved",
+			content:  "#work\n~~~\n#work inside tilde fence\n~~~\n#work",
+			oldName:  "work",
+			newName:  "tasks",
+			expected: "#tasks\n~~~\n#work inside tilde fence\n~~~\n#tasks",
+		},
 	}
 
 	for _, tt := range tests {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/pkg/errors"
 	"golang.org/x/exp/slices"
@@ -205,9 +206,35 @@ func (s *APIV2Service) RenameTag(ctx context.Context, request *apiv2pb.RenameTag
 	return &apiv2pb.RenameTagResponse{}, nil
 }
 
+// protectedCodeRe matches fenced code blocks (``` or ~~~) and inline code spans.
+// These regions are excluded from tag renaming so that code examples are never
+// rewritten.
+var protectedCodeRe = regexp.MustCompile("```[\\s\\S]*?```|~~~[\\s\\S]*?~~~|`[^`\\n]*`")
+
+// applyToNonCode applies fn to non-code portions of content, passing fenced
+// code blocks (``` … ``` and ~~~ … ~~~) and inline code spans (`…`) through
+// unchanged.
+func applyToNonCode(content string, fn func(string) string) string {
+	indices := protectedCodeRe.FindAllStringIndex(content, -1)
+	if len(indices) == 0 {
+		return fn(content)
+	}
+	var sb strings.Builder
+	pos := 0
+	for _, idx := range indices {
+		start, end := idx[0], idx[1]
+		sb.WriteString(fn(content[pos:start]))
+		sb.WriteString(content[start:end])
+		pos = end
+	}
+	sb.WriteString(fn(content[pos:]))
+	return sb.String()
+}
+
 // renameTagInContent replaces exact occurrences of #oldName with #newName in
 // memo content, using word-boundary matching so that tags that merely contain
-// oldName as a prefix or substring are left untouched.  When the destination
+// oldName as a prefix or substring are left untouched.  Content inside fenced
+// code blocks and inline code spans is never rewritten.  When the destination
 // tag was already present in the content before the rename (merge case),
 // duplicate #newName occurrences are collapsed to a single one.
 func renameTagInContent(content, oldName, newName string) string {
@@ -215,9 +242,11 @@ func renameTagInContent(content, oldName, newName string) string {
 	destAlreadyPresent := destRe.MatchString(content)
 
 	re := regexp.MustCompile(`#` + regexp.QuoteMeta(oldName) + `([\s#,]|$)`)
-	result := re.ReplaceAllStringFunc(content, func(match string) string {
-		// Preserve the trailing boundary character (space, #, comma, or "").
-		return "#" + newName + match[len("#"+oldName):]
+	result := applyToNonCode(content, func(s string) string {
+		return re.ReplaceAllStringFunc(s, func(match string) string {
+			// Preserve the trailing boundary character (space, #, comma, or "").
+			return "#" + newName + match[len("#"+oldName):]
+		})
 	})
 
 	if destAlreadyPresent {
@@ -227,18 +256,20 @@ func renameTagInContent(content, oldName, newName string) string {
 }
 
 // deduplicateTagInContent removes all but the first exact occurrence of
-// #tagName in content (handles the merge case where a memo already carried the
-// destination tag before the rename).
+// #tagName in prose content (handles the merge case where a memo already
+// carried the destination tag before the rename).  Code regions are skipped.
 func deduplicateTagInContent(content, tagName string) string {
 	re := regexp.MustCompile(`#` + regexp.QuoteMeta(tagName) + `([\s#,]|$)`)
 	seen := false
-	return re.ReplaceAllStringFunc(content, func(match string) string {
-		if !seen {
-			seen = true
-			return match
-		}
-		// Drop "#tagName" but keep the trailing boundary character.
-		return match[len("#"+tagName):]
+	return applyToNonCode(content, func(s string) string {
+		return re.ReplaceAllStringFunc(s, func(match string) string {
+			if !seen {
+				seen = true
+				return match
+			}
+			// Drop "#tagName" but keep the trailing boundary character.
+			return match[len("#"+tagName):]
+		})
 	})
 }
 

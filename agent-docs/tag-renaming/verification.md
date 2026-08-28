@@ -35,11 +35,17 @@ Verify that a rename of a short tag name does not corrupt tags that contain the 
 
 Verify that the content rewrite does not damage non-tag markdown elements adjacent to or containing the old tag name.
 
-- [ ] Create a memo with content containing: a Markdown link `[work](https://example.com/work)`, an inline code span `` `#work` ``, a fenced code block with `#work` inside, and a plain `#work` tag.
-- [ ] Rename `work` → `tasks`.
-- [ ] Assert only the plain `#work` tag is replaced; the link URL, inline code, and fenced block are unchanged.
+- [x] Create a memo with content containing: a Markdown link `[work](https://example.com/work)`, an inline code span `` `#work` ``, a fenced code block with `#work` inside, and a plain `#work` tag.
+- [x] Rename `work` → `tasks`.
+- [x] Assert only the plain `#work` tag is replaced; the link URL, inline code, and fenced block are unchanged.
 
-  > Note: the current regex-based rewrite has no Markdown-aware context. Document whether incomplete protection here is a known limitation or a bug requiring a fix before the task can be marked complete.
+**Resolution**: This was a real bug — the regex operated on the full content string without Markdown context, so `#work\n` inside a fenced block (followed by `\n` which is `\s`) was incorrectly renamed. Fixed by introducing `applyToNonCode` in `api/v2/tag_service.go`, which splits content on fenced code blocks (`` ``` ``/`~~~`) and inline code spans (`` `…` ``) and applies the rename regex only to prose segments. Both `renameTagInContent` and `deduplicateTagInContent` now use this helper so neither function ever rewrites content inside code regions.
+
+**Evidence**: Two new unit test cases added to `TestRenameTagInContent` in `api/v2/tag_service_test.go`:
+- `non-tag_markdown_elements_preserved` — backtick fenced block and inline code span both protected; Markdown link URL (no `#` prefix) naturally unaffected.
+- `tilde_fenced_code_block_preserved` — `~~~` fenced block also protected.
+
+Both tests failed before the fix and pass after. All pre-existing `api/v2` tests continue to pass. `go test ./...` shows no new failures (only the expected offline `TestGetLatestVersion`).
 
 ---
 
