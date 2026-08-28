@@ -150,7 +150,96 @@ func (s *APIV2Service) GetTagSuggestions(ctx context.Context, request *apiv2pb.G
 }
 
 func (s *APIV2Service) RenameTag(ctx context.Context, request *apiv2pb.RenameTagRequest) (*apiv2pb.RenameTagResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RenameTag not implemented")
+	if request.OldName == "" {
+		return nil, status.Errorf(codes.InvalidArgument, "old_name is required")
+	}
+	if request.NewName == "" {
+		return nil, status.Errorf(codes.InvalidArgument, "new_name is required")
+	}
+	if request.OldName == request.NewName {
+		return nil, status.Errorf(codes.InvalidArgument, "old_name and new_name must be different")
+	}
+
+	user, err := getCurrentUser(ctx, s.Store)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "failed to get user")
+	}
+
+	// Upsert the new tag first so a partial failure leaves both tags intact.
+	if _, err := s.Store.UpsertTag(ctx, &store.Tag{
+		Name:      request.NewName,
+		CreatorID: user.ID,
+	}); err != nil {
+		return nil, status.Errorf(codes.Internal, "failed to upsert tag: %v", err)
+	}
+
+	// Rewrite memo contents to replace the old tag with the new one.
+	memos, err := s.Store.ListMemos(ctx, &store.FindMemo{
+		CreatorID:     &user.ID,
+		ContentSearch: []string{"#" + request.OldName},
+	})
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "failed to list memos: %v", err)
+	}
+	for _, memo := range memos {
+		newContent := renameTagInContent(memo.Content, request.OldName, request.NewName)
+		if newContent == memo.Content {
+			continue
+		}
+		if err := s.Store.UpdateMemo(ctx, &store.UpdateMemo{
+			ID:      memo.ID,
+			Content: &newContent,
+		}); err != nil {
+			return nil, status.Errorf(codes.Internal, "failed to update memo: %v", err)
+		}
+	}
+
+	// Delete the old tag now that all memos have been rewritten.
+	if err := s.Store.DeleteTag(ctx, &store.DeleteTag{
+		Name:      request.OldName,
+		CreatorID: user.ID,
+	}); err != nil {
+		return nil, status.Errorf(codes.Internal, "failed to delete old tag: %v", err)
+	}
+
+	return &apiv2pb.RenameTagResponse{}, nil
+}
+
+// renameTagInContent replaces exact occurrences of #oldName with #newName in
+// memo content, using word-boundary matching so that tags that merely contain
+// oldName as a prefix or substring are left untouched.  When the destination
+// tag was already present in the content before the rename (merge case),
+// duplicate #newName occurrences are collapsed to a single one.
+func renameTagInContent(content, oldName, newName string) string {
+	destRe := regexp.MustCompile(`#` + regexp.QuoteMeta(newName) + `([\s#,]|$)`)
+	destAlreadyPresent := destRe.MatchString(content)
+
+	re := regexp.MustCompile(`#` + regexp.QuoteMeta(oldName) + `([\s#,]|$)`)
+	result := re.ReplaceAllStringFunc(content, func(match string) string {
+		// Preserve the trailing boundary character (space, #, comma, or "").
+		return "#" + newName + match[len("#"+oldName):]
+	})
+
+	if destAlreadyPresent {
+		result = deduplicateTagInContent(result, newName)
+	}
+	return result
+}
+
+// deduplicateTagInContent removes all but the first exact occurrence of
+// #tagName in content (handles the merge case where a memo already carried the
+// destination tag before the rename).
+func deduplicateTagInContent(content, tagName string) string {
+	re := regexp.MustCompile(`#` + regexp.QuoteMeta(tagName) + `([\s#,]|$)`)
+	seen := false
+	return re.ReplaceAllStringFunc(content, func(match string) string {
+		if !seen {
+			seen = true
+			return match
+		}
+		// Drop "#tagName" but keep the trailing boundary character.
+		return match[len("#"+tagName):]
+	})
 }
 
 func (s *APIV2Service) convertTagFromStore(ctx context.Context, tag *store.Tag) (*apiv2pb.Tag, error) {

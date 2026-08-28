@@ -28,11 +28,11 @@ Define the new RPC and regenerate all derived files. Backend compiles and lints;
 
 Full server-side rename logic is implemented and tested. The frontend is untouched; the server is fully functional.
 
-- [ ] **Implement input validation in `RenameTag` (`api/v2/tag_service.go`)**
+- [x] **Implement input validation in `RenameTag` (`api/v2/tag_service.go`)**
   Return `codes.InvalidArgument` for: empty `old_name`, empty `new_name`, or `old_name == new_name`.
   *Done when:* Unit test cases for each validation path pass.
 
-- [ ] **Implement memo content rewrite in `RenameTag`**
+- [x] **Implement memo content rewrite in `RenameTag`**
   List memos via `s.Store.ListMemos` with `ContentSearch: []string{"#" + req.OldName}`.
   For each memo, replace exact tag occurrences using a boundary-safe regex:
   `#<oldName>([\s#,]|$)` → `#<newName>$1` (use `regexp.QuoteMeta` for the name).
@@ -40,16 +40,16 @@ Full server-side rename logic is implemented and tested. The frontend is untouch
   Persist changed content with `s.Store.UpdateMemo`.
   *Done when:* A test with a memo containing `#work`, `#workshop`, and `#work/project` confirms only `#work` is replaced and no supertags are corrupted.
 
-- [ ] **Implement tag table update (upsert + delete) in `RenameTag`**
+- [x] **Implement tag table update (upsert + delete) in `RenameTag`**
   Call `s.Store.UpsertTag` for the new name, then `s.Store.DeleteTag` for the old name.
   Perform these in careful order — upsert → rewrite memos → delete — so a partial failure leaves both tags coexisting rather than losing data.
   *Done when:* A test verifies the old tag is absent and the new tag is present in `ListTags` output after the call.
 
-- [ ] **Add merge-case test**
+- [x] **Add merge-case test**
   Memo already contains both `#work` and `#newname`. After rename `work → newname`, the memo body contains exactly one `#newname`.
   *Done when:* Test passes with no duplicates in the rewritten content.
 
-- [ ] **Verify backend CI baseline**
+- [x] **Verify backend CI baseline**
   *Done when:* `go test ./...` passes, `golangci-lint run` is clean.
 
 ---
