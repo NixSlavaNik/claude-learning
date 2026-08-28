@@ -1,7 +1,7 @@
 import { tagServiceClient } from "@/grpcweb";
 import useCurrentUser from "@/hooks/useCurrentUser";
 import store, { useAppSelector } from "..";
-import { deleteTag as deleteTagAction, setTags, upsertTag as upsertTagAction } from "../reducer/tag";
+import { deleteTag as deleteTagAction, renameTag as renameTagAction, setTags, upsertTag as upsertTagAction } from "../reducer/tag";
 
 export const useTagStore = () => {
   const state = useAppSelector((state) => state.tag);
@@ -35,11 +35,18 @@ export const useTagStore = () => {
     store.dispatch(deleteTagAction(tagName));
   };
 
+  const renameTag = async (oldName: string, newName: string) => {
+    await tagServiceClient.renameTag({ oldName, newName });
+    store.dispatch(renameTagAction({ oldName, newName }));
+    await fetchTags();
+  };
+
   return {
     state,
     getState,
     fetchTags,
     upsertTag,
     deleteTag,
+    renameTag,
   };
 };

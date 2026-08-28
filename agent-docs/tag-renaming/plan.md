@@ -58,11 +58,11 @@ Full server-side rename logic is implemented and tested. The frontend is untouch
 
 The Redux slice and tag-store hook expose `renameTag`. The existing UI still works; the new method is callable but not yet wired to any control.
 
-- [ ] **Add `renameTag` action to `web/src/store/reducer/tag.ts`**
+- [x] **Add `renameTag` action to `web/src/store/reducer/tag.ts`**
   Remove the old name and add the new name to `state.tags`, deduplicating. Keep the array sorted (same order as `setTags`).
   *Done when:* The action is exported and `pnpm build` passes.
 
-- [ ] **Add `renameTag(oldName, newName)` to `web/src/store/module/tag.ts`**
+- [x] **Add `renameTag(oldName, newName)` to `web/src/store/module/tag.ts`**
   Call `tagServiceClient.renameTag({ oldName, newName })`, then call `fetchTags()` to re-sync from the server (handles sort order and the merge case).
   *Done when:* The method is exported from `useTagStore()` and `pnpm lint && pnpm build` pass.
 
