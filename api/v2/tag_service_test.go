@@ -1,10 +1,15 @@
 package v2
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	apiv2pb "github.com/usememos/memos/proto/gen/api/v2"
 )
 
 func TestRenameTagInContent(t *testing.T) {
@@ -145,6 +150,50 @@ func TestDeduplicateTagInContent(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := deduplicateTagInContent(tt.content, tt.tagName)
 			require.Equal(t, tt.expected, got)
+		})
+	}
+}
+
+// TestRenameTagValidation verifies verification checklist item 5: all
+// input-validation paths in RenameTag return codes.InvalidArgument and make no
+// store calls.
+//
+// Proof that no store calls are made: the service is constructed with a nil
+// *store.Store.  Any store method invocation on a nil pointer would cause an
+// immediate panic, which would fail the test.  The fact that each sub-test
+// completes without panic demonstrates that the early-return guard fires before
+// reaching the store layer.
+func TestRenameTagValidation(t *testing.T) {
+	// nil store — panics on any store method call, proving none are made.
+	svc := &APIV2Service{}
+	ctx := context.Background()
+
+	tests := []struct {
+		name    string
+		request *apiv2pb.RenameTagRequest
+	}{
+		{
+			name:    "empty old_name",
+			request: &apiv2pb.RenameTagRequest{OldName: "", NewName: "tasks"},
+		},
+		{
+			name:    "empty new_name",
+			request: &apiv2pb.RenameTagRequest{OldName: "work", NewName: ""},
+		},
+		{
+			name:    "identical old and new names",
+			request: &apiv2pb.RenameTagRequest{OldName: "work", NewName: "work"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := svc.RenameTag(ctx, tt.request)
+			require.Error(t, err)
+			st, ok := status.FromError(err)
+			require.True(t, ok, "error must be a gRPC status error")
+			require.Equal(t, codes.InvalidArgument, st.Code(),
+				"expected InvalidArgument, got %v: %s", st.Code(), st.Message())
 		})
 	}
 }

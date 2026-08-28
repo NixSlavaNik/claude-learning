@@ -67,10 +67,12 @@ Verify that the rename operation is strictly scoped to the authenticated user's 
 
 Verify all input-validation paths return the correct gRPC status code and do not modify any data.
 
-- [ ] Call `RenameTag { old_name: "", new_name: "tasks" }` → expect `codes.InvalidArgument`, no data change.
-- [ ] Call `RenameTag { old_name: "work", new_name: "" }` → expect `codes.InvalidArgument`, no data change.
-- [ ] Call `RenameTag { old_name: "work", new_name: "work" }` (identical names) → expect `codes.InvalidArgument`, no data change.
-- [ ] Verify that no `UpsertTag`, `UpdateMemo`, or `DeleteTag` store calls are made for any of the above inputs (stub or spy the store in unit tests).
+- [x] Call `RenameTag { old_name: "", new_name: "tasks" }` → expect `codes.InvalidArgument`, no data change.
+- [x] Call `RenameTag { old_name: "work", new_name: "" }` → expect `codes.InvalidArgument`, no data change.
+- [x] Call `RenameTag { old_name: "work", new_name: "work" }` (identical names) → expect `codes.InvalidArgument`, no data change.
+- [x] Verify that no `UpsertTag`, `UpdateMemo`, or `DeleteTag` store calls are made for any of the above inputs (stub or spy the store in unit tests).
+
+**Evidence**: `TestRenameTagValidation` added to `api/v2/tag_service_test.go`. The service is constructed with a nil `*store.Store` — any store method call on a nil pointer would panic and fail the test, so the absence of panics is the proof that no store mutations occur. Each sub-test asserts the returned error is a gRPC status error with `codes.InvalidArgument`. All three sub-tests pass without panic: `go test ./api/v2/ -run TestRenameTagValidation` → PASS. `go test ./...` → no new failures (only expected offline `TestGetLatestVersion`).
 
 ---
 
