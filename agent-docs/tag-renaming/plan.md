@@ -10,15 +10,15 @@ Four milestones. Each milestone leaves the repository building, linting, and saf
 
 Define the new RPC and regenerate all derived files. Backend compiles and lints; no business logic yet.
 
-- [ ] **Add `RenameTag` RPC to `proto/api/v2/tag_service.proto`**
+- [x] **Add `RenameTag` RPC to `proto/api/v2/tag_service.proto`**
   Add `RenameTagRequest { string old_name = 1; string new_name = 2; }`, `RenameTagResponse {}`, and the `RenameTag` RPC with HTTP annotation `POST /api/v2/tags/rename`.
   *Done when:* `buf lint` passes with no errors.
 
-- [ ] **Regenerate derived files**
+- [x] **Regenerate derived files**
   Run `cd proto && buf generate`.
   *Done when:* `proto/gen/api/v2/tag_service*.go` and `web/src/types/proto/api/v2/tag_service.ts` are updated and `git diff` shows only generated-file changes.
 
-- [ ] **Add stub implementation in `api/v2/tag_service.go`**
+- [x] **Add stub implementation in `api/v2/tag_service.go`**
   Add a `RenameTag` method that returns `codes.Unimplemented`. This satisfies the generated interface so the server compiles.
   *Done when:* `go build ./...` and `golangci-lint run` both pass with no errors.
 

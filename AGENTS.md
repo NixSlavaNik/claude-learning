@@ -57,7 +57,7 @@ These are non-obvious and enforced; violations block merge.
 
 ```bash
 # Backend
-go mod tidy          # must leave no diff (CI checks this)
+go mod tidy -go=1.21 # must leave no diff (CI checks this with the -go=1.21 flag)
 golangci-lint run
 go test ./...        # TestGetLatestVersion in server/service/version_checker makes a live HTTP call and will fail without network access — expected in offline environments
 
