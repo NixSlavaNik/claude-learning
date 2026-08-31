@@ -263,9 +263,9 @@ func TestRenameTagMergeWithExistingTag(t *testing.T) {
 
 	// Memo 1 contains both source and destination tags.
 	// After rename, renameTagInContent replaces #work with #tasks and then
-	// deduplicateTagInContent collapses the resulting duplicate.  The trailing
-	// boundary space of the removed #tasks is preserved, so the exact output is
-	// "#tasks some text  more text" (double space).  This is documented behaviour.
+	// deduplicateTagInContent collapses the resulting duplicate.  The duplicate
+	// tag and its trailing space are both removed, so the output is
+	// "#tasks some text more text" (single space).
 	memo1, err := ts.CreateMemo(ctx, &store.Memo{
 		CreatorID:  user.ID,
 		Content:    "#work some text #tasks more text",
@@ -304,9 +304,9 @@ func TestRenameTagMergeWithExistingTag(t *testing.T) {
 
 	// Step 3: rewrite memo contents.
 	//
-	// Memo 1 — merge dedup: renameTagInContent produces "#tasks some text  more text"
-	// (double space; confirmed by TestRenameTagInContent/merge_case_space_boundary_produces_double_space).
-	memo1NewContent := "#tasks some text  more text"
+	// Memo 1 — merge dedup: renameTagInContent produces "#tasks some text more text"
+	// (confirmed by TestRenameTagInContent/merge_case_duplicate_tag_and_trailing_space_both_removed).
+	memo1NewContent := "#tasks some text more text"
 	err = ts.UpdateMemo(ctx, &store.UpdateMemo{ID: memo1.ID, Content: &memo1NewContent})
 	require.NoError(t, err)
 
@@ -321,10 +321,10 @@ func TestRenameTagMergeWithExistingTag(t *testing.T) {
 
 	// --- Assertions ---
 
-	// Memo 1: duplicate collapsed; trailing space retained → double space.
+	// Memo 1: duplicate and trailing space removed → single space.
 	gotMemo1, err := ts.GetMemo(ctx, &store.FindMemo{ID: &memo1.ID})
 	require.NoError(t, err)
-	require.Equal(t, "#tasks some text  more text", gotMemo1.Content)
+	require.Equal(t, "#tasks some text more text", gotMemo1.Content)
 
 	// Memo 2: straightforward rename.
 	gotMemo2, err := ts.GetMemo(ctx, &store.FindMemo{ID: &memo2.ID})

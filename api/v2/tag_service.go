@@ -267,8 +267,15 @@ func deduplicateTagInContent(content, tagName string) string {
 				seen = true
 				return match
 			}
-			// Drop "#tagName" but keep the trailing boundary character.
-			return match[len("#"+tagName):]
+			// Drop "#tagName". Also drop a trailing space so the surrounding
+			// text does not gain an extra space (e.g. "a #foo b" → "a b", not "a  b").
+			// Non-space boundary characters (#, comma) are kept because they belong to
+			// adjacent syntax.
+			trailing := match[len("#"+tagName):]
+			if trailing == " " {
+				return ""
+			}
+			return trailing
 		})
 	})
 }

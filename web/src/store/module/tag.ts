@@ -1,5 +1,6 @@
 import { tagServiceClient } from "@/grpcweb";
 import useCurrentUser from "@/hooks/useCurrentUser";
+import { useMemoStore } from "@/store/v1";
 import store, { useAppSelector } from "..";
 import { deleteTag as deleteTagAction, renameTag as renameTagAction, setTags, upsertTag as upsertTagAction } from "../reducer/tag";
 
@@ -38,6 +39,9 @@ export const useTagStore = () => {
   const renameTag = async (oldName: string, newName: string) => {
     await tagServiceClient.renameTag({ oldName, newName });
     store.dispatch(renameTagAction({ oldName, newName }));
+    // Clear the memo cache so the home page re-fetches memo content with the
+    // updated tag names.  fetchTags() is called last to update the tag sidebar.
+    useMemoStore.getState().setState({ memoMapById: {} });
     await fetchTags();
   };
 

@@ -1,6 +1,6 @@
 import { Button } from "@mui/joy";
 import classNames from "classnames";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Empty from "@/components/Empty";
 import HomeSidebar from "@/components/HomeSidebar";
 import HomeSidebarDrawer from "@/components/HomeSidebarDrawer";
@@ -28,6 +28,7 @@ const Home = () => {
   const [isRequesting, setIsRequesting] = useState(true);
   const [isComplete, setIsComplete] = useState(false);
   const { tag: tagQuery, text: textQuery } = filterStore.state;
+  const prevMemoSizeRef = useRef(memoList.size());
   const sortedMemos = memoList.value
     .filter((memo) => memo.rowStatus === RowStatus.ACTIVE)
     .sort((a, b) => getTimeStampByDate(b.displayTime) - getTimeStampByDate(a.displayTime))
@@ -37,6 +38,17 @@ const Home = () => {
     memoList.reset();
     fetchMemos();
   }, [tagQuery, textQuery]);
+
+  // Re-fetch when the memo cache is externally cleared (e.g., after a tag rename).
+  // Only fires when the list transitions from non-empty to empty, not on initial load.
+  useEffect(() => {
+    const prev = prevMemoSizeRef.current;
+    prevMemoSizeRef.current = memoList.size();
+    if (prev > 0 && memoList.size() === 0) {
+      setIsComplete(false);
+      fetchMemos();
+    }
+  }, [memoList.size()]);
 
   const fetchMemos = async () => {
     const filters = [`creator == "${user.name}"`, `row_status == "NORMAL"`, `order_by_pinned == true`];

@@ -82,14 +82,14 @@ func TestRenameTagInContent(t *testing.T) {
 		{
 			// Checklist item 6: merge case — destination tag already exists in prose.
 			// After rename, #work → #tasks; deduplicateTagInContent then fires because
-			// #tasks was present before the rename.  The second #tasks is dropped but
-			// its trailing boundary space is retained, producing a double space.
-			// This is the documented exact output for this boundary-character case.
-			name:     "merge case space boundary produces double space",
+			// #tasks was present before the rename.  The duplicate #tasks and its
+			// trailing space are both removed, leaving a single clean space between
+			// the surrounding words.
+			name:     "merge case duplicate tag and trailing space both removed",
 			content:  "#work some text #tasks more text",
 			oldName:  "work",
 			newName:  "tasks",
-			expected: "#tasks some text  more text",
+			expected: "#tasks some text more text",
 		},
 		{
 			// Checklist item 3: non-tag markdown elements must survive a rename.
@@ -145,10 +145,10 @@ func TestDeduplicateTagInContent(t *testing.T) {
 			expected: "memo #foo bar",
 		},
 		{
-			name:     "duplicate collapsed",
+			name:     "duplicate collapsed without extra space",
 			content:  "#foo one #foo two",
 			tagName:  "foo",
-			expected: "#foo one  two",
+			expected: "#foo one two",
 		},
 		{
 			name:     "supertag not affected during dedup",
