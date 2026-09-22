@@ -73,6 +73,7 @@ type Driver interface {
 	UpsertTag(ctx context.Context, upsert *Tag) (*Tag, error)
 	ListTags(ctx context.Context, find *FindTag) ([]*Tag, error)
 	DeleteTag(ctx context.Context, delete *DeleteTag) error
+	RenameTag(ctx context.Context, rename *RenameTag) error
 
 	// Storage model related methods.
 	CreateStorage(ctx context.Context, create *Storage) (*Storage, error)

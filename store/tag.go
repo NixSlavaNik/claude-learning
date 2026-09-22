@@ -18,6 +18,12 @@ type DeleteTag struct {
 	CreatorID int32
 }
 
+type RenameTag struct {
+	OldName   string
+	NewName   string
+	CreatorID int32
+}
+
 func (s *Store) UpsertTag(ctx context.Context, upsert *Tag) (*Tag, error) {
 	return s.driver.UpsertTag(ctx, upsert)
 }
@@ -28,4 +34,8 @@ func (s *Store) ListTags(ctx context.Context, find *FindTag) ([]*Tag, error) {
 
 func (s *Store) DeleteTag(ctx context.Context, delete *DeleteTag) error {
 	return s.driver.DeleteTag(ctx, delete)
+}
+
+func (s *Store) RenameTag(ctx context.Context, rename *RenameTag) error {
+	return s.driver.RenameTag(ctx, rename)
 }

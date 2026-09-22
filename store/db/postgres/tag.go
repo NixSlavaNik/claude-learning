@@ -70,6 +70,28 @@ func (d *DB) DeleteTag(ctx context.Context, delete *store.DeleteTag) error {
 	return nil
 }
 
+func (d *DB) RenameTag(ctx context.Context, rename *store.RenameTag) error {
+	var count int
+	if err := d.db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM tag WHERE name = $1 AND creator_id = $2",
+		rename.NewName, rename.CreatorID,
+	).Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 {
+		_, err := d.db.ExecContext(ctx,
+			"DELETE FROM tag WHERE name = $1 AND creator_id = $2",
+			rename.OldName, rename.CreatorID,
+		)
+		return err
+	}
+	_, err := d.db.ExecContext(ctx,
+		"UPDATE tag SET name = $1 WHERE name = $2 AND creator_id = $3",
+		rename.NewName, rename.OldName, rename.CreatorID,
+	)
+	return err
+}
+
 func vacuumTag(ctx context.Context, tx *sql.Tx) error {
 	stmt := `DELETE FROM tag WHERE creator_id NOT IN (SELECT id FROM "user")`
 	_, err := tx.ExecContext(ctx, stmt)
