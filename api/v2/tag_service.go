@@ -164,6 +164,57 @@ func (s *APIV2Service) convertTagFromStore(ctx context.Context, tag *store.Tag) 
 
 var tagRegexp = regexp.MustCompile(`#([^\s#,]+)`)
 
+var tagNameRegexp = regexp.MustCompile(`^[^\s#,]+$`)
+
+func buildTagReplaceRegexp(tagName string) *regexp.Regexp {
+	return regexp.MustCompile(`#` + regexp.QuoteMeta(tagName) + `([\s#,]|$)`)
+}
+
+func (s *APIV2Service) RenameTag(ctx context.Context, request *apiv2pb.RenameTagRequest) (*apiv2pb.RenameTagResponse, error) {
+	user, err := getCurrentUser(ctx, s.Store)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "failed to get current user")
+	}
+	if request.OldName == "" {
+		return nil, status.Errorf(codes.InvalidArgument, "tag old name is required")
+	}
+	if request.NewName == "" {
+		return nil, status.Errorf(codes.InvalidArgument, "tag new name is required")
+	}
+	if request.OldName == request.NewName {
+		return nil, status.Errorf(codes.InvalidArgument, "new name is the same as the old name")
+	}
+	if !tagNameRegexp.MatchString(request.NewName) {
+		return nil, status.Errorf(codes.InvalidArgument, "invalid tag name")
+	}
+
+	memoList, err := s.Store.ListMemos(ctx, &store.FindMemo{CreatorID: &user.ID})
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "failed to list memos")
+	}
+
+	re := buildTagReplaceRegexp(request.OldName)
+	for _, memo := range memoList {
+		newContent := re.ReplaceAllString(memo.Content, "#"+request.NewName+"$1")
+		if newContent == memo.Content {
+			continue
+		}
+		if err := s.Store.UpdateMemo(ctx, &store.UpdateMemo{ID: memo.ID, Content: &newContent}); err != nil {
+			return nil, status.Errorf(codes.Internal, "failed to update memo")
+		}
+	}
+
+	if err := s.Store.RenameTag(ctx, &store.RenameTag{
+		OldName:   request.OldName,
+		NewName:   request.NewName,
+		CreatorID: user.ID,
+	}); err != nil {
+		return nil, status.Errorf(codes.Internal, "failed to rename tag")
+	}
+
+	return &apiv2pb.RenameTagResponse{}, nil
+}
+
 func findTagListFromMemoContent(memoContent string) []string {
 	tagMapSet := make(map[string]bool)
 	matches := tagRegexp.FindAllStringSubmatch(memoContent, -1)
