@@ -156,7 +156,11 @@
     "tag-suggestions": "Tag suggestions",
     "show": "Show",
     "hide": "Hide",
-    "save-all": "Save all"
+    "save-all": "Save all",
+    "rename-tag": "Rename",
+    "rename-placeholder": "New tag name",
+    "rename-success": "Tag renamed successfully",
+    "rename-error": "Failed to rename tag"
   },
   "timeline": {
     "title": "Timeline"

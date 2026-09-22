@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "react-hot-toast";
 import useToggle from "react-use/lib/useToggle";
 import { useFilterStore, useTagStore } from "@/store/module";
 import { useMemoList } from "@/store/v1";
@@ -95,11 +96,15 @@ interface TagItemContainerProps {
 }
 
 const TagItemContainer: React.FC<TagItemContainerProps> = (props: TagItemContainerProps) => {
+  const t = useTranslate();
   const filterStore = useFilterStore();
+  const tagStore = useTagStore();
   const { tag, tagQuery } = props;
   const isActive = tagQuery === tag.text;
   const hasSubTags = tag.subTags.length > 0;
   const [showSubTags, toggleSubTags] = useToggle(false);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
 
   const handleTagClick = () => {
     if (isActive) {
@@ -114,11 +119,40 @@ const TagItemContainer: React.FC<TagItemContainerProps> = (props: TagItemContain
     toggleSubTags();
   };
 
+  const handleRenameClick = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    setRenameValue(tag.text);
+    setIsRenaming(true);
+  };
+
+  const handleRenameSubmit = async () => {
+    const trimmed = renameValue.trim();
+    if (!trimmed || trimmed === tag.text) {
+      setIsRenaming(false);
+      return;
+    }
+    try {
+      await tagStore.renameTag(tag.text, trimmed);
+      setIsRenaming(false);
+      toast.success(t("tag-list.rename-success"));
+    } catch {
+      toast.error(t("tag-list.rename-error"));
+    }
+  };
+
+  const handleRenameKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      handleRenameSubmit();
+    } else if (event.key === "Escape") {
+      setIsRenaming(false);
+    }
+  };
+
   return (
     <>
       <div
         className="relative group flex flex-row justify-between items-center w-full h-8 py-0 mt-px first:mt-1 rounded-lg text-base sm:text-sm cursor-pointer select-none shrink-0 hover:opacity-80"
-        onClick={handleTagClick}
+        onClick={isRenaming ? undefined : handleTagClick}
       >
         <div
           className={`flex flex-row justify-start items-center truncate shrink leading-5 mr-1 text-gray-600 dark:text-gray-400 ${
@@ -126,9 +160,31 @@ const TagItemContainer: React.FC<TagItemContainerProps> = (props: TagItemContain
           }`}
         >
           <Icon.Hash className="w-4 h-auto shrink-0 opacity-60 mr-1" />
-          <span className="truncate">{tag.key}</span>
+          {isRenaming ? (
+            <input
+              className="truncate bg-transparent border-b border-gray-400 outline-none text-sm w-full"
+              value={renameValue}
+              placeholder={t("tag-list.rename-placeholder")}
+              onChange={(e) => setRenameValue(e.target.value)}
+              onKeyDown={handleRenameKeyDown}
+              onBlur={handleRenameSubmit}
+              autoFocus
+              onClick={(e) => e.stopPropagation()}
+            />
+          ) : (
+            <span className="truncate">{tag.key}</span>
+          )}
         </div>
         <div className="flex flex-row justify-end items-center">
+          {!isRenaming && (
+            <span
+              className="opacity-0 group-hover:opacity-60 flex flex-row justify-center items-center w-6 h-6 shrink-0"
+              onClick={handleRenameClick}
+              title={t("tag-list.rename-tag")}
+            >
+              <Icon.Edit3 className="w-4 h-4 text-gray-400 dark:text-gray-500" />
+            </span>
+          )}
           {hasSubTags ? (
             <span
               className={`flex flex-row justify-center items-center w-6 h-6 shrink-0 transition-all rotate-0 ${showSubTags && "rotate-90"}`}

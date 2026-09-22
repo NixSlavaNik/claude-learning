@@ -34,9 +34,17 @@ const tagSlice = createSlice({
         }),
       };
     },
+    renameTag: (state, action: PayloadAction<{ oldName: string; newName: string }>) => {
+      const { oldName, newName } = action.payload;
+      const filtered = state.tags.filter((tag) => tag !== oldName && tag !== newName);
+      return {
+        ...state,
+        tags: filtered.concat(newName),
+      };
+    },
   },
 });
 
-export const { setTags, upsertTag, deleteTag } = tagSlice.actions;
+export const { setTags, upsertTag, deleteTag, renameTag } = tagSlice.actions;
 
 export default tagSlice.reducer;

@@ -1,11 +1,13 @@
 import { tagServiceClient } from "@/grpcweb";
 import useCurrentUser from "@/hooks/useCurrentUser";
+import { useMemoStore } from "@/store/v1";
 import store, { useAppSelector } from "..";
-import { deleteTag as deleteTagAction, setTags, upsertTag as upsertTagAction } from "../reducer/tag";
+import { deleteTag as deleteTagAction, renameTag as renameTagAction, setTags, upsertTag as upsertTagAction } from "../reducer/tag";
 
 export const useTagStore = () => {
   const state = useAppSelector((state) => state.tag);
   const currentUser = useCurrentUser();
+  const memoStore = useMemoStore();
 
   const getState = () => {
     return store.getState().tag;
@@ -35,11 +37,19 @@ export const useTagStore = () => {
     store.dispatch(deleteTagAction(tagName));
   };
 
+  const renameTag = async (oldName: string, newName: string) => {
+    await tagServiceClient.renameTag({ oldName, newName });
+    store.dispatch(renameTagAction({ oldName, newName }));
+    memoStore.setState({ memoMapById: {} });
+    await fetchTags();
+  };
+
   return {
     state,
     getState,
     fetchTags,
     upsertTag,
     deleteTag,
+    renameTag,
   };
 };
